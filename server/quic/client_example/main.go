@@ -46,7 +46,7 @@ func main() {
 	fmt.Println("Client shutting down")
 }
 
-func testDatagrams(conn quic.Connection) {
+func testDatagrams(conn *quic.Conn) {
 	codec := quicserver.NewPackCodec()
 
 	for i := 0; i < 5; i++ {
@@ -98,7 +98,7 @@ func testDatagrams(conn quic.Connection) {
 	}
 }
 
-func testStreams(conn quic.Connection) {
+func testStreams(conn *quic.Conn) {
 	codec := quicserver.NewPackCodec()
 
 	for i := 0; i < 3; i++ {
@@ -109,7 +109,7 @@ func testStreams(conn quic.Connection) {
 			continue
 		}
 
-		go func(streamID int, s quic.Stream) {
+		go func(streamID int, s *quic.Stream) {
 			defer s.Close()
 
 			// 创建请求包

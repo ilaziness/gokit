@@ -14,7 +14,7 @@ type Context struct {
 	isAbort   bool
 	handler   []Handler
 	packCodec Codec
-	conn      quic.Connection
+	conn      *quic.Conn
 	Pack      *Pack
 	SQID      uint32
 	OpCode    OpCode
@@ -22,7 +22,7 @@ type Context struct {
 }
 
 // Reset 重置上下文
-func (c *Context) Reset(conn quic.Connection, pc Codec) {
+func (c *Context) Reset(conn *quic.Conn, pc Codec) {
 	c.index = -1
 	c.isAbort = false
 	c.handler = nil
@@ -116,8 +116,8 @@ type StreamContext struct {
 	context.Context
 
 	packCodec Codec
-	conn      quic.Connection
-	stream    quic.Stream
+	conn      *quic.Conn
+	stream    *quic.Stream
 	Pack      *Pack
 	SQID      uint32
 	OpCode    OpCode
@@ -125,7 +125,7 @@ type StreamContext struct {
 }
 
 // Reset 重置流上下文
-func (sc *StreamContext) Reset(conn quic.Connection, stream quic.Stream, pc Codec) {
+func (sc *StreamContext) Reset(conn *quic.Conn, stream *quic.Stream, pc Codec) {
 	sc.conn = conn
 	sc.stream = stream
 	sc.packCodec = pc

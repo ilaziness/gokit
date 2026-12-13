@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"net"
 	"os"
@@ -9,7 +10,7 @@ import (
 	"time"
 
 	"github.com/ilaziness/gokit/server/udp"
-	"github.com/pion/dtls/v3"
+	"github.com/pion/dtls/v4"
 )
 
 func main() {
@@ -19,17 +20,20 @@ func main() {
 		panic(err)
 	}
 
-	// DTLS客户端配置
-	config := &dtls.Config{
-		InsecureSkipVerify: true, // 仅用于测试，生产环境应该验证证书
-	}
-
 	// 连接到DTLS服务器
-	conn, err := dtls.Dial("udp", addr, config)
+	conn, err := dtls.Dial("udp", addr,
+		dtls.WithInsecureSkipVerify(true), // 仅用于测试，生产环境应该验证证书
+	)
 	if err != nil {
 		panic(fmt.Sprintf("Failed to connect to DTLS server: %v", err))
 	}
 	defer conn.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := conn.HandshakeContext(ctx); err != nil {
+		panic(fmt.Sprintf("Failed to handshake with DTLS server: %v", err))
+	}
 
 	fmt.Println("Connected to DTLS UDP server")
 

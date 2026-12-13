@@ -83,9 +83,9 @@ func StartConsumer(ctx context.Context, endpoint, accessKey, secretKey string, c
 			AccessSecret: secretKey,
 		},
 	},
-		rmq.WithAwaitDuration(awaitDuration),
+		rmq.WithSimpleAwaitDuration(awaitDuration),
 		// 设置订阅主题和过滤条件
-		rmq.WithSubscriptionExpressions(sub),
+		rmq.WithSimpleSubscriptionExpressions(sub),
 	)
 	if err != nil {
 		log.Logger.Errorf("StartConsumer fail: %v", err)

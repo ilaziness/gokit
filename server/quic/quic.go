@@ -266,7 +266,7 @@ func (s *Server) handleConnections(ctx context.Context) {
 }
 
 // handleConnection 处理单个QUIC连接
-func (s *Server) handleConnection(ctx context.Context, conn quic.Connection) {
+func (s *Server) handleConnection(ctx context.Context, conn *quic.Conn) {
 	defer func() {
 		if err := conn.CloseWithError(0, "server shutdown"); err != nil {
 			log.Debug(ctx, "close connection error: %s", err)
@@ -307,7 +307,7 @@ func (s *Server) handleConnection(ctx context.Context, conn quic.Connection) {
 }
 
 // handleDatagrams 处理数据报
-func (s *Server) handleDatagrams(ctx context.Context, conn quic.Connection) {
+func (s *Server) handleDatagrams(ctx context.Context, conn *quic.Conn) {
 	for {
 		select {
 		case <-ctx.Done():
@@ -336,7 +336,7 @@ func (s *Server) handleDatagrams(ctx context.Context, conn quic.Connection) {
 }
 
 // handleDatagram 处理单个数据报
-func (s *Server) handleDatagram(ctx context.Context, conn quic.Connection, data []byte) {
+func (s *Server) handleDatagram(ctx context.Context, conn *quic.Conn, data []byte) {
 	s.workerSem <- struct{}{}
 	defer func() {
 		<-s.workerSem
@@ -373,7 +373,7 @@ func (s *Server) handleDatagram(ctx context.Context, conn quic.Connection, data 
 }
 
 // handleStream 处理流
-func (s *Server) handleStream(ctx context.Context, conn quic.Connection, stream quic.Stream) {
+func (s *Server) handleStream(ctx context.Context, conn *quic.Conn, stream *quic.Stream) {
 	defer stream.Close()
 
 	s.workerSem <- struct{}{}

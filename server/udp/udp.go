@@ -18,7 +18,8 @@ import (
 	"github.com/ilaziness/gokit/hook"
 	"github.com/ilaziness/gokit/log"
 	"github.com/ilaziness/gokit/process"
-	"github.com/pion/dtls/v3"
+	"github.com/pion/dtls/v4"
+	"github.com/pion/dtls/v4/pkg/crypto/ciphersuite"
 )
 
 const (
@@ -42,7 +43,7 @@ type Server struct {
 	packCodec    Codec
 	conn         net.PacketConn
 	dtlsListener net.Listener
-	dtlsConfig   *dtls.Config
+	dtlsOpts     []dtls.ServerOption
 	isDTLS       bool
 }
 
@@ -105,10 +106,10 @@ func (s *Server) Start() {
 	ctx, stop := context.WithCancel(context.Background())
 
 	// 创建DTLS配置
-	s.dtlsConfig = s.createDTLSConfig()
+	s.dtlsOpts = s.createDTLSOptions()
 
 	// 如果有DTLS配置，创建DTLS监听器
-	if s.dtlsConfig != nil {
+	if s.dtlsOpts != nil {
 		s.isDTLS = true
 		s.dtlsListener, err = s.createDTLSListener()
 		if err != nil {
@@ -159,8 +160,8 @@ func (s *Server) Start() {
 	log.Logger.Infoln("Server Shutdown")
 }
 
-// createDTLSConfig 创建DTLS配置
-func (s *Server) createDTLSConfig() *dtls.Config {
+// createDTLSOptions 创建DTLS服务端选项
+func (s *Server) createDTLSOptions() []dtls.ServerOption {
 	if s.config.CertFile == "" || s.config.KeyFile == "" {
 		return nil
 	}
@@ -170,18 +171,17 @@ func (s *Server) createDTLSConfig() *dtls.Config {
 		panic(fmt.Sprintf("load DTLS config error: %s", err))
 	}
 
-	return &dtls.Config{
-		Certificates:       []tls.Certificate{cert},
-		InsecureSkipVerify: false,
-		CipherSuites: []dtls.CipherSuiteID{
-			dtls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
-			dtls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
-			dtls.TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA,
-			dtls.TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA,
-		},
-		ClientAuth:           dtls.NoClientCert,
-		ExtendedMasterSecret: dtls.RequireExtendedMasterSecret,
-		FlightInterval:       time.Second,
+	return []dtls.ServerOption{
+		dtls.WithCertificates(cert),
+		dtls.WithCipherSuites(
+			ciphersuite.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
+			ciphersuite.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
+			ciphersuite.TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA,
+			ciphersuite.TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA,
+		),
+		dtls.WithClientAuth(dtls.NoClientCert),
+		dtls.WithExtendedMasterSecret(dtls.RequireExtendedMasterSecret),
+		dtls.WithFlightInterval(time.Second),
 	}
 }
 
@@ -193,7 +193,7 @@ func (s *Server) createDTLSListener() (net.Listener, error) {
 	}
 
 	// 创建DTLS监听器
-	listener, err := dtls.Listen("udp", addr, s.dtlsConfig)
+	listener, err := dtls.ListenAddr("udp", addr, s.dtlsOpts...)
 	if err != nil {
 		return nil, err
 	}
