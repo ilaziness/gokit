@@ -6,6 +6,7 @@ import (
 	"context"
 
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
 )
 
 // 提供快捷调用service的方法
@@ -28,41 +29,47 @@ var BindTypeDefault bindType = "default"
 var BindTypeURI bindType = "uri"
 var BindTypeQuery bindType = "query"
 
-// ginBind 解析请求参数
+// ginBind 解析请求参数。校验失败时返回翻译后的中文错误。
+// 多个 bindType 时，前面的来源只映射字段，最后一次再校验。
 func ginBind[R any](g *gin.Context, req R, bt ...bindType) (err error) {
-	btl := len(bt)
-	var cbt bindType
-	if btl == 1 {
-		cbt = bt[0]
+	defer func() {
+		err = TranslateBindError(err)
+	}()
+
+	if len(bt) == 0 {
+		return g.ShouldBind(&req)
 	}
-	if btl > 1 {
-		for k, t := range bt {
-			if (btl - 1) == k {
-				cbt = t
-				break
-			}
-			switch t {
-			case BindTypeURI:
+	for i, t := range bt {
+		last := i == len(bt)-1
+		switch t {
+		case BindTypeURI:
+			if last {
 				err = g.ShouldBindUri(&req)
-			case BindTypeQuery:
-				err = g.ShouldBindQuery(&req)
-			default:
-				err = g.ShouldBind(&req)
+			} else {
+				err = mapURI(g, &req)
 			}
+		case BindTypeQuery:
+			if last {
+				err = g.ShouldBindQuery(&req)
+			} else {
+				err = binding.MapFormWithTag(&req, g.Request.URL.Query(), "form")
+			}
+		default:
+			err = g.ShouldBind(&req)
+		}
+		if err != nil {
+			return err
 		}
 	}
-	if err != nil {
-		return
+	return nil
+}
+
+func mapURI(g *gin.Context, obj any) error {
+	m := make(map[string][]string, len(g.Params))
+	for _, p := range g.Params {
+		m[p.Key] = []string{p.Value}
 	}
-	switch cbt {
-	case BindTypeURI:
-		err = g.ShouldBindUri(&req)
-	case BindTypeQuery:
-		err = g.ShouldBindQuery(&req)
-	default:
-		err = g.ShouldBind(&req)
-	}
-	return
+	return binding.MapFormWithTag(obj, m, "uri")
 }
 
 // CallService 是一个用于调用需要请求体的服务方法的函数。

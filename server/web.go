@@ -13,6 +13,7 @@ import (
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
+	"github.com/ilaziness/gokit/base/reqres"
 	"github.com/ilaziness/gokit/config"
 	"github.com/ilaziness/gokit/hook"
 	"github.com/ilaziness/gokit/log"
@@ -44,6 +45,9 @@ func NewWeb(appCfg *config.App) *WebApp {
 
 // NewGin gin engine
 func NewGin() *gin.Engine {
+	if err := reqres.InitBindingTrans(); err != nil {
+		log.Logger.Errorf("init gin binding translator failed: %s", err)
+	}
 	e := gin.New()
 	// 没有这个设置gin context和原生Request的content会不兼容
 	e.ContextWithFallback = true
