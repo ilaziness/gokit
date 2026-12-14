@@ -3,6 +3,7 @@ package reqres
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -146,12 +147,76 @@ func TestCallServiceQueryAndURISuccess(t *testing.T) {
 	}
 }
 
-func TestTranslateBindErrorPassthrough(t *testing.T) {
+func TestTranslateBindErrorSanitizesNonValidation(t *testing.T) {
 	raw := json.Unmarshal([]byte(`{`), &struct{}{})
-	if got := TranslateBindError(raw); got != raw {
-		t.Fatalf("non-validation error changed: got %v want %v", got, raw)
+	got := TranslateBindError(raw)
+	var ec *errcode.Code
+	if !errors.As(got, &ec) {
+		t.Fatalf("want errcode.Code, got %T %v", got, got)
+	}
+	if ec.Code != errcode.ReqErr.Code {
+		t.Fatalf("code = %d, want %d", ec.Code, errcode.ReqErr.Code)
+	}
+	if ec.Message != bindParamErrMsg {
+		t.Fatalf("message = %q, want %q", ec.Message, bindParamErrMsg)
+	}
+	if strings.Contains(ec.Message, "unmarshal") || strings.Contains(ec.Message, "unexpected") {
+		t.Fatalf("message leaked raw bind error: %q", ec.Message)
 	}
 	if TranslateBindError(nil) != nil {
 		t.Fatal("nil error should stay nil")
+	}
+}
+
+func TestCallServiceJSONTypeMismatchFriendly(t *testing.T) {
+	type pointReq struct {
+		PointX int `json:"point_x"`
+	}
+	r := gin.New()
+	r.POST("/captcha", func(c *gin.Context) {
+		CallServiceNoRes(c, pointReq{}, func(_ context.Context, _ *pointReq) error {
+			return nil
+		})
+	})
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/captcha", strings.NewReader(`{"point_x":41.789}`))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(w, req)
+
+	var resp Format
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode response: %v body=%s", err, w.Body.String())
+	}
+	if resp.Code != errcode.ReqErr.Code {
+		t.Fatalf("code = %d, want %d, body=%s", resp.Code, errcode.ReqErr.Code, w.Body.String())
+	}
+	if resp.Message != bindParamErrMsg {
+		t.Fatalf("message = %q, want %q", resp.Message, bindParamErrMsg)
+	}
+	if strings.Contains(resp.Message, "unmarshal") {
+		t.Fatalf("message leaked json error: %q", resp.Message)
+	}
+}
+
+func TestErrorSanitizesUnhandled(t *testing.T) {
+	r := gin.New()
+	r.GET("/boom", func(c *gin.Context) {
+		Error(c, errors.New("json: cannot unmarshal number into Go struct field"))
+	})
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/boom", nil)
+	r.ServeHTTP(w, req)
+
+	var resp Format
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode response: %v body=%s", err, w.Body.String())
+	}
+	if resp.Code != failCode {
+		t.Fatalf("code = %d, want %d", resp.Code, failCode)
+	}
+	if resp.Message != unknownErrMsg {
+		t.Fatalf("message = %q, want %q", resp.Message, unknownErrMsg)
 	}
 }

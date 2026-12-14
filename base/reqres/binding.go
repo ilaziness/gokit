@@ -1,6 +1,7 @@
 package reqres
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"strings"
@@ -13,7 +14,11 @@ import (
 	zhtrans "github.com/go-playground/validator/v10/translations/zh"
 
 	"github.com/ilaziness/gokit/base/errcode"
+	"github.com/ilaziness/gokit/log"
 )
+
+// bindParamErrMsg JSON/类型等绑定失败时返回给客户端的模糊提示
+const bindParamErrMsg = "请求参数错误"
 
 var (
 	trans     ut.Translator
@@ -59,21 +64,20 @@ func registerBindingTrans() error {
 }
 
 // TranslateBindError 把 gin binding 校验错误翻译成中文，并转为请求错误码。
-// 非校验错误原样返回。
+// JSON 反序列化等非校验错误记日志后返回模糊的参数错误提示。
 func TranslateBindError(err error) error {
 	if err == nil {
 		return nil
 	}
-	if InitBindingTrans() != nil {
-		return err
+	if InitBindingTrans() == nil {
+		if verrs, ok := errors.AsType[validator.ValidationErrors](err); ok {
+			msgs := make([]string, 0, len(verrs))
+			for _, fe := range verrs {
+				msgs = append(msgs, fe.Translate(trans))
+			}
+			return errcode.NewCode(errcode.ReqErr.Code, strings.Join(msgs, "，"))
+		}
 	}
-	verrs, ok := errors.AsType[validator.ValidationErrors](err)
-	if !ok {
-		return err
-	}
-	msgs := make([]string, 0, len(verrs))
-	for _, fe := range verrs {
-		msgs = append(msgs, fe.Translate(trans))
-	}
-	return errcode.NewCode(errcode.ReqErr.Code, strings.Join(msgs, "，"))
+	log.Error(context.Background(), "bind error: %v", err)
+	return errcode.NewCode(errcode.ReqErr.Code, bindParamErrMsg)
 }
